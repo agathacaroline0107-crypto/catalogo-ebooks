@@ -128,7 +128,9 @@ const memDb=()=>{const M=new Map,L=new Set,fire=()=>queueMicrotask(()=>L.forEach
  return{doc,collection:col}};
 
 // ---- sincronização: cada documento da sala é uma mensagem guardada no servidor, cifrada com o código da sala
-const BROKERS=window.STOP_BROKERS||{A:'wss://broker.emqx.io:8084/mqtt',B:'wss://broker.hivemq.com:8884/mqtt'};
+const BROKERS=window.STOP_BROKERS||{A:'wss://broker.emqx.io:8084/mqtt',B:'wss://broker.hivemq.com:8884/mqtt',C:'wss://public:public@public.cloud.shiftr.io:443',D:'wss://mqtt.eclipseprojects.io:443/mqtt'};
+// sala nova: tenta os servidores em fila e fica com o primeiro que responder; a letra inicial do código diz qual foi
+const anyDb=()=>{let won=false;return Promise.any(['C','A','B','D'].filter(l=>BROKERS[l]).map(async(l,i)=>{await wait(i*2000);if(won)throw 0;const c=l+rid(7),db=await netDb(c,true);if(won){db.close();throw 0}won=true;return{c,db}})).catch(()=>{throw{code:'net'}})};
 const wait=t=>new Promise(r=>setTimeout(r,t)),te=new TextEncoder,td=new TextDecoder;
 async function netDb(c,fresh){
  const S=crypto.subtle,base=await S.importKey('raw',te.encode(c),'PBKDF2',false,['deriveBits']);
@@ -179,13 +181,13 @@ addEventListener('pointerdown',()=>{try{ac??=new AudioContext;ac.resume()}catch{
 
 // ---- entrar, criar, sair
 const newRoom=(g,o={})=>({g,host:me,hostName:name,phase:'lobby',round:0,rounds:5,secs:90,hard:false,cats:CATS.slice(0,6),used:[],log:{},who:{},at:Date.now(),...o});
-const invited=()=>{const h=location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'');return /^[AB][A-Z]{7}$/.test(h)?h:''};
+const invited=()=>{const h=location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'');return /^[A-D][A-Z]{7}$/.test(h)?h:''};
 const link=()=>location.origin.replace('null','file://')+location.pathname+'#'+code,setHash=c=>history.replaceState(null,'',c?'#'+c:location.pathname+location.search);
 async function enter(c,mode){
  if(busy)return;busy='enter';paint();
  try{
   if(mode==='solo'){solo=true;D=memDb();c='TREINO'}
-  else{solo=false;if(mode==='new'){try{D=await netDb(c='A'+rid(7),true)}catch{D=await netDb(c='B'+rid(7),true)}}else D=await netDb(c)}
+  else{solo=false;if(mode==='new'){const x=await anyDb();c=x.c;D=x.db}else D=await netDb(c)}
   code=c;
   if(mode)await room().set(newRoom(1));
   else if(!(await room().get()).exists){D.close();D=code=null;busy='';ls.set('room',null);setHash('');say('Não encontrei essa sala. Peça um convite novo.',8000);return paint()}
