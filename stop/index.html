@@ -202,20 +202,23 @@ async function special(){const h=location.hash,k=h.slice(1,3),v=h.slice(3);if(k!
 let DIC=null;
 async function loadDic(){if(DIC||loadDic.on)return;loadDic.on=1;try{
  const t=await(await fetch('palavras.txt')).text(),[,n,w,nm,pl]=t.split('\n');if(!pl)throw 0;
- const mk=async(arr,top)=>{const s=new Set,by={};for(let i=0;i<arr.length;i++){const k=/[^a-z]/.test(arr[i])?norm(arr[i]):arr[i];s.add(k);if(i<top)(by[k[0]]??=[]).push([k,arr[i]]);if(i%8000===7999)await new Promise(r=>setTimeout(r))}return{s,by}};
+ const mk=async(arr,top)=>{const s=new Set,by={},top1=new Set;for(let i=0;i<arr.length;i++){const k=/[^a-z]/.test(arr[i])?norm(arr[i]):arr[i];s.add(k);if(i<45000)top1.add(k);if(i<top)(by[k[0]]??=[]).push([k,arr[i]]);if(i%8000===7999)await new Promise(r=>setTimeout(r))}return{s,by,top1}};
  const wa=w.split(' ');DIC={w:await mk(wa,+n),n:await mk(nm.split(' '),1e9),p:await mk(pl.split('|'),1e9)};paint();
 }catch{loadDic.on=0}}
 const kind=c=>{c=norm(c);return/marca|filme|serie|cantor|banda|music|personagem|sogra|artista|famos|novela|livro|time|ator|atriz|jogo|carro|desenho/.test(c)?'':/^nome/.test(c)?'n':/cidade|pais|estado|lugar|cep|capital/.test(c)?'p':'w'};
 const hasW=k=>k.length<3||DIC.w.s.has(k)||(k.endsWith('s')&&DIC.w.s.has(k.slice(0,-1)))||(k.endsWith('es')&&DIC.w.s.has(k.slice(0,-2)));
+// palavra rara a uma letra de outra muito comum: provavelmente é erro de digitação ("balea" e baleia)
+const slip={};
+const rare=k=>{if(k.length<5||DIC.w.top1.has(k)||DIC.n.s.has(k)||(k.endsWith('s')&&DIC.w.top1.has(k.slice(0,-1))))return false;return slip[k]??=(DIC.w.by[k[0]]||[]).slice(0,900).some(([w])=>w.length>4&&dist(k,w,1)<=1)};
 function odd(cat,v){const t=norm(v),k=kind(cat);if(!DIC||!t||!k)return'';
  if(k==='n'){const f=t.split(' ')[0];return DIC.n.s.has(f)?'':f}
  if(k==='p')return DIC.p.s.has(t)||DIC.p.s.has(t.replace(/^(o|a|os|as) /,''))?'':t;
- if(DIC.w.s.has(t))return'';return t.split(' ').find(x=>!hasW(x)&&!DIC.n.s.has(x))||''}
+ if(DIC.w.s.has(t))return rare(t)?t:'';return t.split(' ').find(x=>!hasW(x)&&!DIC.n.s.has(x))||''}
 const dist=(a,b,m)=>{if(Math.abs(a.length-b.length)>m)return 9;let p=[],q=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const r=[i];let lo=i;for(let j=1;j<=b.length;j++){let x=Math.min(q[j]+1,r[j-1]+1,q[j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])x=Math.min(x,p[j-2]+1);r.push(x);if(x<lo)lo=x}if(lo>m)return 9;p=q;q=r}return q[b.length]};
 // sons iguais contam menos: ch/x, ss/ç/s, g/j, z/s, h mudo
 const ear=s=>s.replace(/ch/g,'x').replace(/ph/g,'f').replace(/h/g,'').replace(/qu/g,'k').replace(/c(?=[ei])/g,'s').replace(/c/g,'k').replace(/ss|z/g,'s').replace(/g(?=[ei])/g,'j').replace(/w/g,'v').replace(/y/g,'i').replace(/(.)\1/g,'$1');
 function hints(cat,v,L){const bad=odd(cat,v),P=DIC[kind(cat)].by[norm(v).split(' ')[0]===bad||kind(cat)==='p'?L.toLowerCase():bad[0]]||[],m=bad.length<5?1:kind(cat)==='p'&&bad.length>9?3:2,e=ear(bad),out=[];
- P.forEach(([k,w],i)=>{const d=dist(bad,k,m+1);if(d>m+1)return;const s=Math.min(d,dist(e,ear(k),m)+.4);if(s<=m)out.push([s+Math.min(i/60000,1.2),w])});
+ P.forEach(([k,w],i)=>{const d=dist(bad,k,m+1);if(d>m+1)return;if(!d)return;const s=Math.min(d,dist(e,ear(k),m)+.4);if(s<=m)out.push([s+Math.min(i/60000,1.2),w])});
  const keep=(o,w)=>/^[A-ZÀ-Ý]/.test(o)?w[0].toUpperCase()+w.slice(1):w,raw=v.trim().split(/\s+/);
  return[...new Set(out.sort((a,b)=>a[0]-b[0]).map(x=>x[1]))].slice(0,3).map(w=>kind(cat)==='p'?w:raw.map(r=>norm(r)===bad?keep(r,w):r).join(' '))}
 
@@ -246,7 +249,7 @@ async function quit(){const o=list().find(p=>p.id!==me);try{if(host()&&o)await r
 
 // ---- regras
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const fits=(s,l)=>norm(s)[0]===l.toLowerCase();
+const fits=(s,l)=>norm(s).length>1&&norm(s)[0]===l.toLowerCase();
 function score(){
  const ro=R.roster||[],need=ro.length-1,k=K(),out={},tot={};ro.forEach(p=>tot[p]=0);
  R.cats.forEach((_,c)=>{
@@ -369,7 +372,7 @@ function play(){
 // confere uma resposta e mostra o aviso logo abaixo dela
 const doubt=i=>{const v=draft.a[i]||'';return fits(v,R.letter)&&draft.ok[i]!==norm(v)&&!!odd(R.cats[i],v)};
 function inspect(i){const v=draft.a[i]||'',e=$('n'+i);if(!e)return;let h='';
- if(norm(v)&&!fits(v,R.letter))h=`Precisa começar com ${esc(R.letter)}.`;
+ if(norm(v)&&!fits(v,R.letter))h=norm(v)[0]===R.letter.toLowerCase()?'Escreva a palavra inteira.':`Precisa começar com ${esc(R.letter)}.`;
  else if(doubt(i)){const s=hints(R.cats[i],v,R.letter);h=`<b>${s.length?'Será que está escrito certo?':'Não encontrei essa palavra.'}</b> ${s.length?'Toque para corrigir.':'Confira a escrita ou troque.'}<div class="row">${s.map(w=>`<button type="button" class="fix" data-fix="${i}" data-w="${esc(w)}">${esc(w)}</button>`).join('')}<button type="button" data-keep="${i}">Está certo assim</button></div>`}
  put('n'+i,h);mark()}
 function mark(){const b=$('sb');if(!b)return;let m=0,q=0;R.cats.forEach((_,i)=>{const v=draft.a[i]||'',ok=fits(v,R.letter),d=ok&&doubt(i),shown=!!$('n'+i)?._h;if(!ok)m++;else if(d)q++;$('f'+i).className='f'+(!norm(v)?'':!ok?' no':d?(shown?' q':''):' ok');$('s'+i).textContent=!norm(v)?'':!ok?'':d?(shown?'conferir':''):'ok'});
@@ -378,7 +381,7 @@ function review(){
  loadDic();const k=K(),{out,tot}=score();
  mount('review'+k,`<div class="hero"><div class="in"><span class="lt" style="font-size:72px">${esc(R.letter)}</span><h1>${R.stopBy?esc(person(R.stopBy).name)+' gritou STOP!':'Tempo esgotado'}</h1></div></div><div class="wrap"><p class="soft" style="margin-top:14px">Conteste o que não vale. A resposta cai quando mais da metade dos outros jogadores concorda.</p><div class="cats" id="rv"></div></div><div class="foot" id="rf"></div>`);
  put('rv',R.cats.map((c,i)=>`<section><h2 style="margin-bottom:10px">${esc(c)}</h2>${R.roster.map(p=>{const o=out[p+i],wait=!P[p]?.ans?.f||P[p].ans.k!==k,my=!!P[me]?.votes?.[k+'_'+i+'_'+p];
-  const why=[o.st==='letra'?`não começa com ${esc(R.letter)}`:o.st==='anulada'?'anulada pelo grupo':o.st==='ok'&&o.v?`${o.v} contestou${o.v>1?'ram':''}`.replace('contestouram','contestaram'):'',o.pts===5?'repetida':o.pts===15?'só uma resposta':'',(o.st==='ok')&&odd(c,o.t)?'fora do dicionário':''].filter(Boolean).join(', ');
+  const why=[o.st==='letra'?norm(o.t)[0]===R.letter.toLowerCase()?'incompleta':`não começa com ${esc(R.letter)}`:o.st==='anulada'?'anulada pelo grupo':o.st==='ok'&&o.v?`${o.v} contestou${o.v>1?'ram':''}`.replace('contestouram','contestaram'):'',o.pts===5?'repetida':o.pts===15?'só uma resposta':'',(o.st==='ok')&&odd(c,o.t)?'fora do dicionário':''].filter(Boolean).join(', ');
   return`<div class="ans ${o.st==='ok'?'':'no'}">${av(person(p))}<p>${norm(o.t)?`<b>${esc(o.t)}</b>`:`<span class="soft">${wait&&P[p]?'enviando…':'em branco'}</span>`}<small>${esc(person(p).name)}${why?', '+why:''}</small></p><span class="pt ${o.pts===15?'c':o.pts===10?'a':o.pts===5?'b':''}">${o.pts||0}</span>${p!==me&&playing()&&(o.st==='ok'||o.st==='anulada')?`<button class="flag" data-vote="${i}_${esc(p)}" aria-pressed="${my}">${my?'Contestada por você':'Não vale'}</button>`:''}</div>`}).join('')}</section>`).join(''));
  put('rf',host()?`<button class="go" data-act="close">Fechar a rodada e somar</button>`:`<div class="row"><span class="grow">Você fez <b>${tot[me]||0}</b> pontos. ${esc(person(R.host).name)} fecha a rodada.</span>${take()}</div>`);
 }
